@@ -148,6 +148,10 @@ html,body{overflow-x:clip}
 .pz-sticky{position:sticky;top:var(--hh,0px);z-index:7}.pz-stage:fullscreen .pz-sticky{position:static}
 .pz-stage:fullscreen .pz-wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;border:0;border-radius:0}
 .pz-stage:fullscreen .pz-wrap svg{width:auto;height:auto;max-width:100%;max-height:100%}
+.pv{position:relative;margin:0 -20px}
+.pv-load{position:absolute;left:16px;top:8px;margin:0}
+.pv iframe{position:relative;display:block;width:100%;border:0;background:transparent}
+@media(max-width:600px){.pv{margin:0 -10px}}
 </style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script><script>window.supabase||document.write('<script src="https://unpkg.com/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"><\/script>')</script></head><body class="locked">
 <div id="gate"><img class="gatelogo" src="logo.png" alt="Ideal Impact Inc."><h1>OFT Team Board</h1><p class="sub" id="gmsg">Sign in with your company Google account.</p><button class="primary" id="gbtn" style="max-width:280px">Continue with Google</button></div>
 <header><img class="brandlogo" src="logo.png" alt="Ideal Impact Inc."><h1>OFT Team Board</h1><p class="sub">Rate your team and rank their growth.</p>
@@ -178,13 +182,14 @@ const grip=i=>`<button class="grip" data-id="${i}" aria-label="Drag ${names[i]}.
 function card(i,rank){const a=avg(i),b=band(a);return `<div class="cardtop">${grip(i)}<span class="ini ${b}">${ini(names[i])}</span><span class="name">${names[i]}</span>${rank?`<span class="avg">${a==null?'':a.toFixed(1)}</span><button class="move" data-edit="${i}" aria-label="Edit ${names[i]} ratings">Edit</button>`:''}</div>${rank?'':`<div class="meter ${b}"><i style="width:${a==null?0:a*10}%"></i></div><div class="detail"><span>Skill <b>${state.scores[i][0]||'–'}</b> · Avg <b>${a==null?'–':a.toFixed(1)}</b></span><button data-edit="${i}">Rate</button></div>`}`}
 function applyFilter(){const t=q.trim().toLowerCase();document.querySelectorAll('.canvas .card').forEach(c=>c.classList.toggle('dim',!!t&&!names[+c.dataset.person].toLowerCase().includes(t)))}
 function scored(){return state.scores.flat().filter(x=>x!=='').length}
-function render(){syncFuture();updateProg();
+function render(){if(view!=='private'&&location.hash==='#private')window.history.replaceState(null,'',location.pathname);syncFuture();updateProg();
 document.querySelectorAll('nav button').forEach(b=>{const on=b.dataset.view===(view==='tread'||view==='psy'?'training':view);b.classList.toggle('active',on);b.setAttribute('aria-pressed',on)});$('#undo').disabled=!history.length;
 if(view==='dash'){renderDash();return}
 if(view==='people'){renderPeople();return}
 if(view==='training'){renderTraining();return}
 if(view==='tread'){renderTRead();return}
 if(view==='psy'){renderPsy();return}
+if(view==='private'){renderPrivate();return}
 if(view==='behaviors'){renderBehaviors();return}
 if(view==='comments'){renderComments();return}
 if(view==='guide'){renderGuide();return}
@@ -225,6 +230,17 @@ function gate(m){document.body.classList.add('locked');if(m)$('#gmsg').textConte
 $('#gbtn').onclick=()=>!sb?location.reload():sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname,queryParams:{hd:'idealimpactinc.com',prompt:'select_account'}}});
 $('#out').onclick=async()=>{await sb.auth.signOut();location.reload()};
 $('#submit').onclick=async e=>{const b=e.currentTarget,p=progress();if(p<100&&!b.classList.contains('armed')){b.classList.add('armed');b.textContent=`Only ${p}% done. Tap again to submit`;setTimeout(()=>{b.classList.remove('armed');b.textContent='Submit my ratings'},5000);return}b.classList.remove('armed');b.textContent='Submit my ratings';await doSubmit()};
+/* Private tab: Poké Binder, visible ONLY to the site owner. The database (RLS on binder_cards/binder_meta) enforces the same user id. */
+const BINDER_OWNER='bce80def-361a-4118-8668-6a220b3d1b7f';
+const isBinderOwner=()=>!!(me&&me.id===BINDER_OWNER&&role==='owner');
+window.__oftBinder=Object.freeze({sb,uid:()=>me&&me.id,isOwner:isBinderOwner});
+let homeView='';
+function renderPrivate(){if(!isBinderOwner()){leavePrivate();return}
+if(location.hash!=='#private')window.history.replaceState(null,'',location.pathname+'#private');
+main.innerHTML='<div class="pv"><p class="hint pv-load">Loading your binder…</p><iframe id="binderframe" src="/binder.html?v=1" title="Poké Binder" allow="camera; clipboard-write"></iframe></div>';pvSize()}
+function leavePrivate(){if(location.hash==='#private')window.history.replaceState(null,'',location.pathname);view=homeView||'training';render()}
+function pvSize(){const f=$('#binderframe');if(f)f.style.height=Math.max(360,innerHeight-f.getBoundingClientRect().top-4)+'px'}
+addEventListener('resize',pvSize);
 async function boot(){if(!sb)return gate('Sign-in could not load. Check your connection and refresh the page.');const{data:{session}}=await sb.auth.getSession();if(!session)return gate();
 const email=(session.user.email||'').toLowerCase();const{data:rv}=await sb.from('reviewers').select('role,active').eq('email',email).maybeSingle();
 if(!rv||!rv.active){await sb.auth.signOut();return gate(email+' does not have access to this board.')}
@@ -232,6 +248,8 @@ me=session.user;role=rv.role;const{data:row}=await sb.from('responses').select('
 const pl=row&&convert(row.payload);if(pl&&valid(pl)){state=pl;submitted=row.submitted;submittedAt=row.submitted_at}if(!state.overall)state.overall=Array(N).fill('');state.notes=Array(N).fill('');if(role!=='viewer'&&role!=='associate'){const{data:nr}=await sb.from('notes').select('name,body').eq('reviewer_id',me.id);(nr||[]).forEach(r=>{const k=names.indexOf(r.name);if(k>=0)state.notes[k]=r.body||''})}
 document.body.classList.remove('locked');$('header .sub').textContent='Signed in as '+email;status.textContent=submitted?'Submitted':'Saved';
 gs=0;if(role==='associate'){$('nav').innerHTML='<button data-view="training">Training</button>';$('#prog').hidden=true;$('#undo').hidden=true;$('#submit').hidden=true;status.textContent='';view='training'}else if(role==='viewer'){$('nav').innerHTML='<button data-view="dash">Dashboard</button><button data-view="behaviors">Behaviors</button><button data-view="training">Training</button>';$('#prog').hidden=true;$('#undo').hidden=true;$('#submit').hidden=true;status.textContent='';view='dash'}else if(role==='manager'||role==='owner'){const gb=$('nav [data-view="guide"]');gb.insertAdjacentHTML('beforebegin','<button data-view="comments">Comments</button>');$('nav [data-view="training"]').insertAdjacentHTML('afterend','<button data-view="dash">Dashboard</button>');if(role==='owner')$('nav').insertAdjacentHTML('beforeend','<button data-view="people">People</button>');view='dash'}else{guideOn=true;view='guide'}
+homeView=view;if(isBinderOwner())$('nav').insertAdjacentHTML('beforeend','<button data-view="private">Private</button>');
+if(location.hash==='#private'){if(isBinderOwner())view='private';else window.history.replaceState(null,'',location.pathname)}
 render()}
 let dsort='overall',dperson=0,dcache=null;
 async function renderDash(){if(!dcache){main.innerHTML='<p class="hint">Loading dashboard…</p>';

@@ -48,6 +48,14 @@ main.binder{padding:6px 6px 8px}
 /* immersive + spread */
 .spread{display:flex;gap:6px;position:relative}.spread .side{flex:1;min-width:0}.spread::after{content:"";position:absolute;left:50%;top:8px;bottom:8px;width:2px;margin-left:-1px;background:linear-gradient(180deg,transparent,#0009,transparent);pointer-events:none}
 #immh{display:none}
+.side.cover{display:flex;position:relative;overflow:hidden;border-radius:14px;background:radial-gradient(ellipse at 50% 58%,#ffffff14,transparent 70%)}
+.cvr{position:relative;flex:1;cursor:pointer;perspective:900px}
+.cvf{position:absolute;inset:4% 3% 13%;display:flex;align-items:center;justify-content:center;animation:cvfloat 4.5s ease-in-out infinite}
+.cvf img{max-width:100%;max-height:100%;object-fit:contain;transition:transform .4s,opacity .4s;filter:drop-shadow(0 12px 24px #000b) drop-shadow(0 0 20px #ffd86a40)}
+.cvf img.out{transform:rotateY(90deg);opacity:0}
+.cvn{position:absolute;left:0;right:0;bottom:4%;text-align:center;font:700 15px inherit;letter-spacing:.14em;text-transform:uppercase;color:var(--mut)}
+@keyframes cvfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+@media(prefers-reduced-motion:reduce){.cvf{animation:none}}
 html.imm header{position:fixed;left:0;right:0;top:0;z-index:20;transform:translateY(-105%);transition:transform .25s;box-shadow:0 8px 24px #000a}
 html.imm.chrome header{transform:none}
 html.imm .ctop{position:fixed;left:0;right:0;top:var(--hh,96px);z-index:19;padding:8px 10px 4px;background:var(--bg);border-bottom:1px solid var(--line);opacity:0;pointer-events:none;transform:translateY(-14px);transition:opacity .25s,transform .25s}
@@ -161,7 +169,7 @@ svg.spark{width:100%;height:80px;background:var(--card);border:1px solid var(--l
 var OFT=null;try{OFT=(window.parent!==window&&window.parent.__oftBinder)||null;}catch(e){OFT=null;}
 if(!OFT||!OFT.isOwner()){try{document.documentElement.innerHTML="";}catch(e){}try{window.top.location.replace("/");}catch(e){location.replace("/");}return;}
 var SB=OFT.sb,UID=OFT.uid(),READY=false,SYNCED={},META_SYNCED="",saveT=0,saving=false,again=false,retryT=0;
-var VERSION="1.17.0",BUILD="2026-11-09";
+var VERSION="1.19.0",BUILD="2026-11-09";
 var KEY="pokebinder.v1";
 var API="https://api.pokemontcg.io/v2/cards";
 var SETS_API="https://api.pokemontcg.io/v2/sets";
@@ -272,7 +280,7 @@ function anyPrice(j,foil){var r=priceInfo(j,foil);return r?r.v:0;}
 function snap(card){
   return {cid:card.id,name:card.name,set:(card.set&&card.set.name)||"",setId:(card.set&&card.set.id)||"",setTotal:(card.set&&(card.set.total||card.set.printedTotal))||0,setPrinted:(card.set&&card.set.printedTotal)||0,
     num:card.number||"",rarity:card.rarity||"",types:(card.types||[]).join("/"),supertype:card.supertype||"",
-    small:(card.images&&card.images.small)||"",large:(card.images&&card.images.large)||"",price:price(card),fins:finsOf(card),
+    small:(card.images&&card.images.small)||"",large:(card.images&&card.images.large)||"",price:price(card),fins:card.fins||finsOf(card),
     year:(card.set&&card.set.releaseDate||"").slice(0,4)};
 }
 
@@ -661,6 +669,8 @@ function refreshPrices(quiet){
 }
 
 /* ---------- sets ---------- */
+var MCD26=[["Decidueye",0],["Chandelure",1],["Palafin",1],["Pikachu",1],["Mimikyu",1],["Lucario",1],["Hawlucha",0],["Tyranitar",1],["Absol",0],["Zoroark",0],["Metagross",0],["Jirachi",1],["Eevee",0],["Snorlax",0],["Wooloo",0]];
+var MCD_SET={id:"mcd26",name:"McDonald's Collection 2026",series:"McDonald's",printedTotal:15,total:15,releaseDate:"2026/11/10",images:{},local:true};
 function loadSets(){
   if(S.sets.length||S.setsStatus==="loading")return;
   S.setsStatus="loading";render();
@@ -672,6 +682,7 @@ function loadSets(){
     var a=r[0],d=r[1],names={};S.dexN=d.length;S.dexTail=d.slice(-8).map(function(x){return x.name;});a.forEach(function(x){names[String(x.name).toLowerCase()]=1;});
     var extra=d.filter(function(x){return x&&x.name&&!names[x.name.toLowerCase()];}).map(function(x){var cc=x.cardCount||{};return {id:x.id,name:x.name,series:"",printedTotal:cc.official||0,total:cc.total||cc.official||0,releaseDate:"",images:{symbol:x.symbol?x.symbol+".png":"",logo:x.logo?x.logo+".png":""},dex:true};}).reverse();
     S.sets=extra.concat(a);
+    if(!S.sets.some(function(x){return /mcdonald/i.test(x.name)&&/2026/.test(x.name+x.releaseDate);}))S.sets.unshift(MCD_SET);
     S.setsStatus=S.sets.length?"":"Couldn't load sets: "+(err&&err.message||"network");
     render();
   });
@@ -691,6 +702,10 @@ function openSet(id){
   var s=S.sets.find(function(x){return x.id===id;});if(!s)return;
   S.setView={id:id,name:s.name,total:s.total||s.printedTotal,cards:[],status:"Loading cards…"};render();
   var all=[];
+  if(s.local){
+    var cs0=MCD26.map(function(m,i){var n=("00"+(i+1)).slice(-3);return {id:"mcd26-"+n,name:m[0],number:n,rarity:"Promo",types:[],supertype:"Pokémon",images:{small:"",large:""},set:{id:"mcd26",name:s.name,total:15,printedTotal:15,releaseDate:s.releaseDate},tcgplayer:{prices:{}},fins:[m[1]?"holo":"std"]};});
+    S.setView.cards=cs0;S.setView.status="";render();return;
+  }
   if(s.dex){
     fetch(DEX+"/sets/"+encodeURIComponent(id)).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json();}).then(function(d){
       var cc=d.cardCount||{};
@@ -925,6 +940,14 @@ function binderPages(list,N){
   if(!pages.length){var e=[];for(var z=0;z<N;z++)e.push(null);pages.push({name:"",setId:"",slots:e,nums:e.map(function(){return "";}),range:""});}
   return pages;
 }
+var COVER=[[6,"Charizard"],[9,"Blastoise"],[25,"Pikachu"],[3,"Venusaur"],[150,"Mewtwo"],[94,"Gengar"],[133,"Eevee"],[448,"Lucario"],[149,"Dragonite"],[197,"Umbreon"]],cvI=0,cvT=0,cvFail=0;
+function cvUrl(i){return "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/"+COVER[i][0]+".png";}
+function coverHtml(){if(S.settings.cover===false)return '<div class="side"></div>';
+  return '<div class="side cover"><div class="cvr" id="cvr" data-a="cvnext"><div class="cvf"><img id="cvimg" alt="" src="'+cvUrl(cvI)+'"></div><div class="cvn" id="cvn">'+esc(COVER[cvI][1])+'</div></div></div>';}
+function cvShow(n){var im=$("cvimg");if(!im)return;im.classList.add("out");setTimeout(function(){var i3=$("cvimg");if(!i3)return;cvI=n;i3.src=cvUrl(n);var nm=$("cvn");if(nm)nm.textContent=COVER[n][1];i3.classList.remove("out");},380);}
+function cvStep(){if(!$("cvimg"))return;var n=(cvI+1)%COVER.length,pre=new Image();pre.onload=function(){cvFail=0;cvShow(n);};pre.onerror=function(){cvFail++;cvI=n;};pre.src=cvUrl(n);}
+function cvBad(){cvFail++;if(cvFail<COVER.length){cvI=(cvI+1)%COVER.length;var im=$("cvimg");if(im){im.src=cvUrl(cvI);var nm=$("cvn");if(nm)nm.textContent=COVER[cvI][1];}}else{var r=$("cvr");if(r)r.style.display="none";}}
+function startCover(){var im=$("cvimg");if(!im)return;im.onerror=cvBad;im.onload=function(){cvFail=0;};if(!cvT)cvT=setInterval(function(){if(!document.hidden&&$("cvimg"))cvStep();},6000);}
 function tabletish(){return Math.min(window.innerWidth||0,window.innerHeight||0)>=480;}
 function spreadOn(){return S.settings.spread!==false&&tabletish()&&(window.innerWidth||0)>(window.innerHeight||0);}
 var chT=0,lastSpread=null;
@@ -1007,7 +1030,7 @@ function viewCol(){
     var atEnd=two?(S.page===0?pages.length<=1:S.page+2>=pages.length):S.page>=pages.length-1;
     var bar='<div class="tb2"><button class="btn alt sm" data-a="shelf" title="All binders">▦</button><button class="btn alt sm" data-a="pgprev"'+(S.page===0?' disabled':'')+'>‹</button><div class="ttl">'+ttl+'</div><button class="btn alt sm" data-a="pgnext"'+(atEnd?' disabled':'')+'>›</button><button class="btn sm '+(S.showFilter?"on":"alt")+'" data-a="tfilter">🔍</button><button class="btn alt sm" data-a="sharepg" title="Share this page">📤</button><button class="btn alt sm" data-a="vlist">List</button></div>';
     var body;
-    if(two){body='<div class="spread">'+(S.page===0?'<div class="side"></div><div class="side">'+B0.html+'</div>':'<div class="side">'+B0.html+'</div><div class="side">'+(blocks[1]?blocks[1].html:'')+'</div>')+'</div>';}
+    if(two){body='<div class="spread">'+(S.page===0?coverHtml()+'<div class="side">'+B0.html+'</div>':'<div class="side">'+B0.html+'</div><div class="side">'+(blocks[1]?blocks[1].html:'')+'</div>')+'</div>';}
     else body=B0.html;
     var foot='<div class="bfoot" id="bfoot">'+(pg.setSize?'<div class="bar" style="margin:0 0 4px"><span style="width:auto">'+pg.owned+' / '+pg.setSize+'</span><div class="track"><div style="width:'+Math.min(100,pg.owned/pg.setSize*100)+'%"></div></div><span style="width:auto">'+Math.round(pg.owned/pg.setSize*100)+'%</span></div>':'')+
       (pg.type!=="check"&&pg.printed&&(pg.bonusOwned||pg.bonusKnown||/★/.test(slots))?'<div class="note bnote">★ Bonus cards (numbered past the set\'s '+pg.printed+'): you have '+pg.bonusOwned+(pg.bonusKnown?' of '+pg.bonusKnown+' listed':'')+'</div>':'')+
@@ -1066,11 +1089,11 @@ function viewSets(){
   if(S.setsStatus)return h2+'<div class="msg">'+esc(S.setsStatus)+'<br><button class="btn sm" data-a="reloadsets">Try again</button></div>';
   var list=S.sets.filter(function(s){return !f||(s.name+" "+s.series).toLowerCase().indexOf(f)>-1;});
   if(!S.sets.some(function(s){return /30th/i.test(s.name);}))h2+='<div class="row"><button class="btn sm" data-a="find30">🎂 Find 30th Celebration</button></div>'+(S.look?'<div class="note">'+esc(S.look)+'</div>':'');
-  list.sort(function(a,b){var an=/30th/i.test(a.name)?1:0,bn=/30th/i.test(b.name)?1:0;return (bn-an)||(per[b.id]||0)-(per[a.id]||0)||0;});
+  list.sort(function(a,b){var an=/30th|mcdonald/i.test(a.name)?1:0,bn=/30th|mcdonald/i.test(b.name)?1:0;return (bn-an)||(per[b.id]||0)-(per[a.id]||0)||0;});
   return h2+list.map(function(s){
     var n=per[s.id]||0,t=s.total||s.printedTotal||1;
     return '<div class="li" data-a="openset" data-i="'+esc(s.id)+'" style="cursor:pointer">'+(s.images&&s.images.symbol?'<img src="'+esc(s.images.symbol)+'" alt="" style="width:34px;height:34px;object-fit:contain">':'')+
-     '<div class="g"><b>'+(/30th/i.test(s.name)?'🎂 ':'')+esc(s.name)+'</b><div class="note">'+esc(s.series||'Newest sets')+(s.releaseDate?' · '+esc(s.releaseDate.slice(0,4)):'')+'</div><div class="bar" style="margin:4px 0 0"><div class="track"><div style="width:'+Math.min(100,n/t*100)+'%"></div></div><span>'+n+'/'+t+'</span></div></div></div>';
+     '<div class="g"><b>'+(/30th/i.test(s.name)?'🎂 ':/mcdonald/i.test(s.name)?'🍟 ':'')+esc(s.name)+'</b><div class="note">'+esc(s.series||'Newest sets')+(s.releaseDate?' · '+esc(s.releaseDate.slice(0,4)):'')+'</div><div class="bar" style="margin:4px 0 0"><div class="track"><div style="width:'+Math.min(100,n/t*100)+'%"></div></div><span>'+n+'/'+t+'</span></div></div></div>';
   }).join("");
 }
 function viewWish(){
@@ -1154,7 +1177,7 @@ function viewData(){
   return '<h3 style="margin-top:0">About</h3><div class="li"><div class="g"><b>Poké Binder</b> v'+VERSION+'<div class="note">Build '+BUILD+'</div><div class="note">'+esc(S.updStatus)+'</div></div><div class="acts" style="flex-direction:column;align-items:stretch"><button class="btn sm" data-a="chkupd">Check for updates</button>'+(S.latest&&S.latest!==VERSION?'<button class="btn good sm" data-a="doupdate">Update to v'+esc(S.latest)+'</button>':'')+'</div></div>'+
    '<h3>Binder</h3><div class="f"><label>Pockets per page<select id="setlay">'+opts([["3x3","3 × 3 (9 pockets)"],["4x3","4 × 3 (12 pockets)"],["2x2","2 × 2 (4 pockets)"],["3x4","3 × 4 (12 pockets)"]],st.layout)+'</select></label>'+
    '<div class="two"><label>Default owner<select id="setown">'+opts(OWNERS.map(function(o){return [o,o];}),st.owner)+'</select></label><label>Default condition<select id="setcnd">'+opts(CONDS.map(function(o){return [o,o];}),st.cond)+'</select></label></div></div>'+
-   '<h3>Look &amp; feel</h3><div class="f"><div class="two"><label>Theme<select id="settheme">'+opts([["auto","Match my phone"],["dark","Dark"],["light","Light"]],st.theme)+'</select></label><label>Haptics<select id="sethap">'+opts([["1","On"],["0","Off"]],st.haptics?"1":"0")+'</select></label></div><label>Show every pocket of a set (so you can tap any blank)<select id="setfull">'+opts([["1","On"],["0","Off (only up to my last card)"]],st.fullSets!==false?"1":"0")+'</select></label><label>Title in the phone\'s status-bar strip (turn off if it covers your clock)<select id="setstrip">'+opts([["1","On"],["0","Off"]],st.strip!==false?"1":"0")+'</select></label><label>Hide the menus while viewing a binder page (tablets / Duo; tap the middle or ☰ to show)<select id="setimm">'+opts([["1","On"],["0","Off"]],st.immerse!==false?"1":"0")+'</select></label><label>Two-page spread when held sideways (tablets / Duo)<select id="setspread">'+opts([["1","On"],["0","Off"]],st.spread!==false?"1":"0")+'</select></label><label>Auto-refresh prices once a day<select id="setauto">'+opts([["1","On"],["0","Off"]],st.autoPrices?"1":"0")+'</select></label></div>'+
+   '<h3>Look &amp; feel</h3><div class="f"><div class="two"><label>Theme<select id="settheme">'+opts([["auto","Match my phone"],["dark","Dark"],["light","Light"]],st.theme)+'</select></label><label>Haptics<select id="sethap">'+opts([["1","On"],["0","Off"]],st.haptics?"1":"0")+'</select></label></div><label>Show every pocket of a set (so you can tap any blank)<select id="setfull">'+opts([["1","On"],["0","Off (only up to my last card)"]],st.fullSets!==false?"1":"0")+'</select></label><label>Title in the phone\'s status-bar strip (turn off if it covers your clock)<select id="setstrip">'+opts([["1","On"],["0","Off"]],st.strip!==false?"1":"0")+'</select></label><label>Hide the menus while viewing a binder page (tablets / Duo; tap the middle or ☰ to show)<select id="setimm">'+opts([["1","On"],["0","Off"]],st.immerse!==false?"1":"0")+'</select></label><label>Two-page spread when held sideways (tablets / Duo)<select id="setspread">'+opts([["1","On"],["0","Off"]],st.spread!==false?"1":"0")+'</select></label><label>Rotating Pokémon art beside page 1 (landscape spread)<select id="setcover">'+opts([["1","On"],["0","Off"]],st.cover!==false?"1":"0")+'</select></label><label>Auto-refresh prices once a day<select id="setauto">'+opts([["1","On"],["0","Off"]],st.autoPrices?"1":"0")+'</select></label></div>'+
    '<h3>Backup</h3><p class="note">Your collection is saved to your OFT account and syncs to every device you sign in on. <span id=\"oftsync\"></span> Export a backup now and then to keep a copy.</p>'+
    '<div class="row"><button class="btn" id="ej">Export backup (.json)</button><button class="btn alt" id="ec">Export spreadsheet (.csv)</button><label class="btn alt" style="cursor:pointer">Import backup<input id="im" type="file" accept=".json,application/json" hidden></label></div>'+
    '<h3>Card database key (optional)</h3><p class="note">Works without one. A free key from dev.pokemontcg.io can make searches more reliable.</p><div class="row"><input type="text" id="ak" placeholder="API key (optional)" value="'+esc(S.apikey)+'"><button class="btn alt" id="aks">Save key</button></div>'+
@@ -1222,6 +1245,7 @@ function wire(){
   if($("setlay"))$("setlay").onchange=function(){S.settings.layout=this.value;S.page=0;save();toast("Binder layout saved");};
   if($("settheme"))$("settheme").onchange=function(){S.settings.theme=this.value;save();applyTheme();};
   if($("sethap"))$("sethap").onchange=function(){S.settings.haptics=this.value==="1";save();buzz();};
+  if($("setcover"))$("setcover").onchange=function(){S.settings.cover=this.value==="1";save();render();};
   if($("setimm"))$("setimm").onchange=function(){S.settings.immerse=this.value==="1";save();render();};
   if($("setspread"))$("setspread").onchange=function(){S.settings.spread=this.value==="1";save();render();};
   if($("setstrip"))$("setstrip").onchange=function(){S.settings.strip=this.value==="1";save();applyStrip();};
@@ -1231,6 +1255,7 @@ function wire(){
   if($("setown"))$("setown").onchange=function(){S.settings.owner=this.value;save();};
   if($("setcnd"))$("setcnd").onchange=function(){S.settings.cond=this.value;save();};
   if($("pgslide")){$("pgslide").onchange=function(){S.page=+this.value;buzz();render();};}
+  startCover();
   var mn=$("main");
   if(!mn._sw){mn._sw=1;var x0=null,y0=0;
     mn.addEventListener("touchstart",function(e){x0=e.touches.length===1?e.touches[0].clientX:null;y0=e.touches[0].clientY;},{passive:true});
@@ -1272,6 +1297,7 @@ $("main").onclick=function(e){
   else if(a==="openset"){openSet(i);}
   else if(a==="closeset"){S.setView=null;render();}
   else if(a==="find30"){find30();}
+  else if(a==="cvnext"){cvStep();}
   else if(a==="reloadsets"){S.setsStatus="";loadSets();}
   else if(a==="refresh"){refreshPrices();}
   else if(a==="marktrade"){S.cards.forEach(function(c){if(c.qty>1)c.trade=true;});save();render();}

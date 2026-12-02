@@ -169,7 +169,7 @@ svg.spark{width:100%;height:80px;background:var(--card);border:1px solid var(--l
 var OFT=null;try{OFT=(window.parent!==window&&window.parent.__oftBinder)||null;}catch(e){OFT=null;}
 if(!OFT||!OFT.isOwner()){try{document.documentElement.innerHTML="";}catch(e){}try{window.top.location.replace("/");}catch(e){location.replace("/");}return;}
 var SB=OFT.sb,UID=OFT.uid(),READY=false,SYNCED={},META_SYNCED="",saveT=0,saving=false,again=false,retryT=0;
-var VERSION="1.19.0",BUILD="2026-11-09";
+var VERSION="1.19.1",BUILD="2026-11-09";
 var KEY="pokebinder.v1";
 var API="https://api.pokemontcg.io/v2/cards";
 var SETS_API="https://api.pokemontcg.io/v2/sets";
@@ -669,7 +669,13 @@ function refreshPrices(quiet){
 }
 
 /* ---------- sets ---------- */
-var MCD26=[["Decidueye",0],["Chandelure",1],["Palafin",1],["Pikachu",1],["Mimikyu",1],["Lucario",1],["Hawlucha",0],["Tyranitar",1],["Absol",0],["Zoroark",0],["Metagross",0],["Jirachi",1],["Eevee",0],["Snorlax",0],["Wooloo",0]];
+var MCD26=[["Decidueye",0,730416],["Chandelure",1,730417],["Palafin",1,730418],["Pikachu",1,730419],["Mimikyu",1,730420],["Lucario",1,730421],["Hawlucha",0,730422],["Tyranitar",1,730423],["Absol",0,730424],["Zoroark",0,730426],["Metagross",0,730427],["Jirachi",1,730429],["Eevee",0,730430],["Snorlax",0,730431],["Wooloo",0,730432]];
+function mcdImg(i){return "https://product-images.tcgplayer.com/fit-in/437x610/"+MCD26[i][2]+".jpg";}
+function isMcd(name){return /mcdonald/i.test(name||"")&&/2026/.test(name||"");}
+function healArt(){var ch=false;S.cards.concat(S.wish).forEach(function(c){if(!isMcd(c.set))return;var n=parseInt(c.num,10);if(!(n>=1&&n<=15))return;var m=MCD26[n-1];if(!m||m[0]!==c.name)return;
+  if(!c.small){c.small=c.large=mcdImg(n-1);ch=true;}
+  if(!c.fins||!c.fins.length){c.fins=[m[1]?"holo":"std"];ch=true;}});
+  if(ch)save();}
 var MCD_SET={id:"mcd26",name:"McDonald's Collection 2026",series:"McDonald's",printedTotal:15,total:15,releaseDate:"2026/11/10",images:{},local:true};
 function loadSets(){
   if(S.sets.length||S.setsStatus==="loading")return;
@@ -703,13 +709,14 @@ function openSet(id){
   S.setView={id:id,name:s.name,total:s.total||s.printedTotal,cards:[],status:"Loading cards…"};render();
   var all=[];
   if(s.local){
-    var cs0=MCD26.map(function(m,i){var n=("00"+(i+1)).slice(-3);return {id:"mcd26-"+n,name:m[0],number:n,rarity:"Promo",types:[],supertype:"Pokémon",images:{small:"",large:""},set:{id:"mcd26",name:s.name,total:15,printedTotal:15,releaseDate:s.releaseDate},tcgplayer:{prices:{}},fins:[m[1]?"holo":"std"]};});
+    var cs0=MCD26.map(function(m,i){var n=("00"+(i+1)).slice(-3);return {id:"mcd26-"+n,name:m[0],number:n,rarity:"Promo",types:[],supertype:"Pokémon",images:{small:mcdImg(i),large:mcdImg(i)},set:{id:"mcd26",name:s.name,total:15,printedTotal:15,releaseDate:s.releaseDate},tcgplayer:{prices:{}},fins:[m[1]?"holo":"std"]};});
     S.setView.cards=cs0;S.setView.status="";render();return;
   }
   if(s.dex){
     fetch(DEX+"/sets/"+encodeURIComponent(id)).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json();}).then(function(d){
       var cc=d.cardCount||{};
       var cs=(d.cards||[]).map(function(c){return {id:c.id,name:c.name,number:c.localId,rarity:"",types:[],supertype:"",images:{small:c.image?c.image+"/low.webp":"",large:c.image?c.image+"/high.webp":""},set:{id:d.id,name:d.name,total:cc.total||cc.official||0,printedTotal:cc.official||cc.total||0,releaseDate:d.releaseDate||""},tcgplayer:{prices:{}}};});
+      if(isMcd(d.name))cs.forEach(function(c){var n=parseInt(c.number,10),m=MCD26[n-1];if(m&&m[0]===c.name){if(!c.images.small){c.images.small=c.images.large=mcdImg(n-1);}c.fins=[m[1]?"holo":"std"];}});
       cs.sort(function(a,b){return (parseInt(a.number,10)||9999)-(parseInt(b.number,10)||9999);});
       if(S.setView&&S.setView.id===id){S.setView.cards=cs;S.setView.status=cs.length?"":"No cards listed yet for this set.";render();}
     }).catch(function(e){if(S.setView&&S.setView.id===id){S.setView.status="Couldn't load: "+(e&&e.message||e);render();}});
@@ -1212,7 +1219,7 @@ function valueList(scope){
   Array.prototype.forEach.call(d.querySelectorAll(".vrow"),function(el){el.onclick=function(){manage(el.dataset.vid);};});
 }
 function updHdr(){var el=$("hs");if(!el)return;var n=0,v=0;S.cards.forEach(function(c){n+=c.qty;v+=(c.price||0)*c.qty;});el.innerHTML='<b>'+n+'</b> cards'+' · <b>'+money(v)+'</b>';}
-function render(){applyStrip();applyImm();updHdr();
+function render(){healArt();applyStrip();applyImm();updHdr();
   Array.prototype.forEach.call($("nav").children,function(b){b.classList.toggle("on",b.dataset.t===S.tab);});
   var ae=document.activeElement,keep=ae&&ae.id,pos=ae&&ae.selectionStart;
   var v=({col:viewCol,add:viewAdd,sets:viewSets,wish:viewWish,trade:viewTrade,packs:viewPacks,stats:viewStats,data:viewData})[S.tab]();

@@ -169,7 +169,7 @@ svg.spark{width:100%;height:80px;background:var(--card);border:1px solid var(--l
 var OFT=null;try{OFT=(window.parent!==window&&window.parent.__oftBinder)||null;}catch(e){OFT=null;}
 if(!OFT||!OFT.isOwner()){try{document.documentElement.innerHTML="";}catch(e){}try{window.top.location.replace("/");}catch(e){location.replace("/");}return;}
 var SB=OFT.sb,UID=OFT.uid(),READY=false,SYNCED={},META_SYNCED="",saveT=0,saving=false,again=false,retryT=0;
-var VERSION="1.19.1",BUILD="2026-11-09";
+var VERSION="1.19.2",BUILD="2026-11-09";
 var KEY="pokebinder.v1";
 var API="https://api.pokemontcg.io/v2/cards";
 var SETS_API="https://api.pokemontcg.io/v2/sets";
@@ -285,17 +285,17 @@ function snap(card){
 }
 
 /* ---------- network ---------- */
-function apiGet(url,onRetry){
+function apiGet(url,onRetry,tmo,tries){
   var opts=S.apikey?{headers:{"X-Api-Key":S.apikey}}:undefined;
   function once(){
-    var t=new Promise(function(_,rej){setTimeout(function(){rej(new Error("timed out"));},20000);});
+    var t=new Promise(function(_,rej){setTimeout(function(){rej(new Error("timed out"));},tmo||20000);});
     var f=fetch(url,opts).then(function(r){if(!r.ok){var e=new Error("HTTP "+r.status);e.status=r.status;throw e;}return r.json();});
     return Promise.race([f,t]);
   }
   function go(n){
     return once().catch(function(e){
       var retryable=e.message==="timed out"||(e.status>=500)||e.status===429||!e.status;
-      if(n>=3||!retryable)throw e;
+      if(n>=(tries||3)||!retryable)throw e;
       if(onRetry)onRetry(n);
       return new Promise(function(r){setTimeout(r,1200*n);}).then(function(){return go(n+1);});
     });
@@ -303,11 +303,13 @@ function apiGet(url,onRetry){
   return go(1);
 }
 var DEX="https://api.tcgdex.net/v2/en";
-function dexSearch(name,num){
+function dexSearch(name,num,setName){
   if(!name)return Promise.reject(new Error("backup needs a card name"));
   return fetch(DEX+"/cards?name="+encodeURIComponent(name)).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json();}).then(function(list){
     if(num)list=list.filter(function(c){return String(parseInt(c.localId,10))===String(num);});
-    list=list.filter(function(c){return c.image;}).slice(0,12);
+    list=list.filter(function(c){return c.image;});
+    if(setName){var sn=setName.toLowerCase(),f=list.filter(function(c){return (c.id||"").toLowerCase().indexOf(sn)===0;});if(f.length)list=f;}
+    list=list.slice(0,24);
     return Promise.all(list.map(function(b){
       return fetch(DEX+"/cards/"+encodeURIComponent(b.id)).then(function(r){return r.json();}).then(function(d){
         var prices={},tp=d.pricing&&d.pricing.tcgplayer;
@@ -356,19 +358,19 @@ function findCards(n,st,onStatus){
   var b=buildQuery(n,st);
   if(!b.parts.length)return Promise.reject(new Error("nothing to search for"));
   var url=API+"?q="+encodeURIComponent(b.parts.join(" "))+"&pageSize=60&orderBy=-set.releaseDate&select=id,name,number,rarity,images,set,tcgplayer,types,supertype";
-  return apiGet(url,function(k){if(onStatus)onStatus("Card database is busy, retrying ("+k+"/2)…");}).then(function(j){
-    var cards=(j.data||[]).sort(function(a,b){return String(b.set&&b.set.releaseDate||"").localeCompare(String(a.set&&a.set.releaseDate||""));});
-    if(!b.plainName)return {cards:cards,src:"main"};
-    var slow=new Promise(function(res){setTimeout(function(){res([]);},9000);});
-    return Promise.race([dexSearch(b.plainName,b.num).catch(function(){return [];}),slow]).then(function(extra){
-      var seen={};cards.forEach(function(c){seen[((c.set&&c.set.name)||"").toLowerCase()+"|"+parseInt(c.number,10)]=1;});
-      var add=extra.filter(function(c){var k=((c.set&&c.set.name)||"").toLowerCase()+"|"+parseInt(c.number,10);if(seen[k])return false;seen[k]=1;return true;});
-      return {cards:add.concat(cards),src:"main"};
-    });
-  }).catch(function(e){
-    if(!b.plainName)throw e;
-    if(onStatus)onStatus("Main card database is down ("+(e&&e.message||e)+"). Trying the backup…");
-    return dexSearch(b.plainName,b.num).then(function(r){return {cards:r,src:"backup"};});
+  var mainErr=null,dexErr=null;
+  var main=apiGet(url,function(k){if(onStatus)onStatus("Main card database is slow, retrying…");},10000,2).then(function(j){return j.data||[];}).catch(function(e){mainErr=e;return null;});
+  var dex=b.plainName?dexSearch(b.plainName,b.num,"").catch(function(e){dexErr=e;return null;}):Promise.resolve(null);
+  if(b.plainName&&onStatus)setTimeout(function(){onStatus("Searching both card databases…");},4000);
+  return Promise.all([main,dex]).then(function(r){
+    var cards=r[0],extra=r[1];
+    if(cards===null&&extra===null)throw new Error("main: "+(mainErr&&mainErr.message||"failed")+(b.plainName?"; backup: "+(dexErr&&dexErr.message||"failed"):""));
+    if(cards===null)return {cards:extra||[],src:"backup"};
+    cards=cards.sort(function(a,c){return String(c.set&&c.set.releaseDate||"").localeCompare(String(a.set&&a.set.releaseDate||""));});
+    if(!extra||!extra.length)return {cards:cards,src:"main"};
+    var seen={};cards.forEach(function(c){seen[((c.set&&c.set.name)||"").toLowerCase()+"|"+parseInt(c.number,10)]=1;});
+    var add=extra.filter(function(c){var k=((c.set&&c.set.name)||"").toLowerCase()+"|"+parseInt(c.number,10);if(seen[k])return false;seen[k]=1;return true;});
+    return {cards:add.concat(cards),src:"main"};
   });
 }
 function search(){
@@ -380,7 +382,7 @@ function search(){
     S.status=r.cards.length?(r.src==="backup"?"Showing "+r.cards.length+" result"+(r.cards.length>1?"s":"")+" from the backup database (prices may be missing).":r.cards.length+" result"+(r.cards.length>1?"s":"")+" (newest sets first)"):"No cards found. Try a shorter name.";
     render();
   }).catch(function(e){
-    S.status="Search failed ("+(e&&e.message||e)+"). Try again in a few minutes, or add the card manually.";render();
+    S.status="Neither card database answered ("+(e&&e.message||e)+"). Check your connection and try again, or use Add manually below.";render();
   });
 }
 

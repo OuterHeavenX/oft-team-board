@@ -237,7 +237,7 @@ window.__oftBinder=Object.freeze({sb,uid:()=>me&&me.id,isOwner:isBinderOwner});
 let homeView='';
 function renderPrivate(){if(!isBinderOwner()){leavePrivate();return}
 if(location.hash!=='#private')window.history.replaceState(null,'',location.pathname+'#private');
-main.innerHTML='<div class="pv"><p class="hint pv-load">Loading your binder…</p><iframe id="binderframe" src="/binder.html?v=1.19.1" title="Poké Binder" allow="camera; clipboard-write"></iframe></div>';pvSize()}
+main.innerHTML='<div class="pv"><p class="hint pv-load">Loading your binder…</p><iframe id="binderframe" src="/binder.html?v=1.19.2" title="Poké Binder" allow="camera; clipboard-write"></iframe></div>';pvSize()}
 function leavePrivate(){if(location.hash==='#private')window.history.replaceState(null,'',location.pathname);view=homeView||'training';render()}
 function pvSize(){const f=$('#binderframe');if(f)f.style.height=Math.max(360,innerHeight-f.getBoundingClientRect().top-4)+'px'}
 addEventListener('resize',pvSize);

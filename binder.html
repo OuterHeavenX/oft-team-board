@@ -169,7 +169,7 @@ svg.spark{width:100%;height:80px;background:var(--card);border:1px solid var(--l
 var OFT=null;try{OFT=(window.parent!==window&&window.parent.__oftBinder)||null;}catch(e){OFT=null;}
 if(!OFT||!OFT.isOwner()){try{document.documentElement.innerHTML="";}catch(e){}try{window.top.location.replace("/");}catch(e){location.replace("/");}return;}
 var SB=OFT.sb,UID=OFT.uid(),READY=false,SYNCED={},META_SYNCED="",saveT=0,saving=false,again=false,retryT=0;
-var VERSION="1.19.2",BUILD="2026-11-09";
+var VERSION="1.19.3",BUILD="2026-11-09";
 var KEY="pokebinder.v1";
 var API="https://api.pokemontcg.io/v2/cards";
 var SETS_API="https://api.pokemontcg.io/v2/sets";
@@ -673,6 +673,7 @@ function refreshPrices(quiet){
 /* ---------- sets ---------- */
 var MCD26=[["Decidueye",0,730416],["Chandelure",1,730417],["Palafin",1,730418],["Pikachu",1,730419],["Mimikyu",1,730420],["Lucario",1,730421],["Hawlucha",0,730422],["Tyranitar",1,730423],["Absol",0,730424],["Zoroark",0,730426],["Metagross",0,730427],["Jirachi",1,730429],["Eevee",0,730430],["Snorlax",0,730431],["Wooloo",0,730432]];
 function mcdImg(i){return "https://product-images.tcgplayer.com/fit-in/437x610/"+MCD26[i][2]+".jpg";}
+function mcdCard(i){var m=MCD26[i],n=("00"+(i+1)).slice(-3);return {id:"mcd26-"+n,name:m[0],number:n,rarity:"Promo",types:[],supertype:"Pokémon",images:{small:mcdImg(i),large:mcdImg(i)},set:{id:"mcd26",name:MCD_SET.name,total:15,printedTotal:15,releaseDate:MCD_SET.releaseDate},tcgplayer:{prices:{}},fins:[m[1]?"holo":"std"]};}
 function isMcd(name){return /mcdonald/i.test(name||"")&&/2026/.test(name||"");}
 function healArt(){var ch=false;S.cards.concat(S.wish).forEach(function(c){if(!isMcd(c.set))return;var n=parseInt(c.num,10);if(!(n>=1&&n<=15))return;var m=MCD26[n-1];if(!m||m[0]!==c.name)return;
   if(!c.small){c.small=c.large=mcdImg(n-1);ch=true;}
@@ -711,7 +712,7 @@ function openSet(id){
   S.setView={id:id,name:s.name,total:s.total||s.printedTotal,cards:[],status:"Loading cards…"};render();
   var all=[];
   if(s.local){
-    var cs0=MCD26.map(function(m,i){var n=("00"+(i+1)).slice(-3);return {id:"mcd26-"+n,name:m[0],number:n,rarity:"Promo",types:[],supertype:"Pokémon",images:{small:mcdImg(i),large:mcdImg(i)},set:{id:"mcd26",name:s.name,total:15,printedTotal:15,releaseDate:s.releaseDate},tcgplayer:{prices:{}},fins:[m[1]?"holo":"std"]};});
+    var cs0=MCD26.map(function(m,i){return mcdCard(i);});
     S.setView.cards=cs0;S.setView.status="";render();return;
   }
   if(s.dex){
@@ -759,11 +760,17 @@ function buzz(){
 function isHit(c){return c.target>0&&c.price>0&&c.price<=c.target;}
 function lookupBlank(setId,n){
   var raw=String(parseInt(n,10)),pad=("00"+raw).slice(-3);
+  if(setId==="mcd26"){var mi=parseInt(n,10)-1;return MCD26[mi]?Promise.resolve(mcdCard(mi)):Promise.reject(new Error("none"));}
+  function viaDex(){return fetch(DEX+"/cards/"+encodeURIComponent(setId+"-"+raw)).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json();}).catch(function(){return fetch(DEX+"/cards/"+encodeURIComponent(setId+"-"+pad)).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json();});}).then(function(d){
+    var prices={},tp=d.pricing&&d.pricing.tcgplayer;
+    if(tp)Object.keys(tp).forEach(function(k){if(tp[k]&&typeof tp[k]==="object"&&tp[k].marketPrice)prices[k]={market:tp[k].marketPrice};});
+    var cc=d.set&&d.set.cardCount||{};
+    return {id:d.id,name:d.name,number:d.localId,rarity:d.rarity||"",types:d.types||[],supertype:d.category||"",images:{small:d.image?d.image+"/low.webp":"",large:d.image?d.image+"/high.webp":""},set:{id:d.set&&d.set.id||setId,name:d.set&&d.set.name||"",total:cc.total||cc.official||0,printedTotal:cc.official||cc.total||0,releaseDate:""},tcgplayer:{prices:prices}};});}
   function byId(num){return apiGet(API+"/"+encodeURIComponent(setId+"-"+num)).then(function(j){if(!j||!j.data)throw new Error("none");return j.data;});}
   return byId(raw).catch(function(){return byId(pad);}).catch(function(){
     return apiGet(API+"?q="+encodeURIComponent('set.id:"'+setId+'" number:'+raw)+"&pageSize=3").then(function(j){
       if(!j.data||!j.data.length)throw new Error("not found");return j.data[0];});
-  });
+  }).catch(function(){return viaDex();});
 }
 function loadImg(url){return new Promise(function(res){if(!url)return res(null);var im=new Image();im.crossOrigin="anonymous";im.onload=function(){res(im);};im.onerror=function(){res(null);};im.src=url;});}
 async function shareBinder(){
